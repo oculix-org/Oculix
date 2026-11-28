@@ -78,7 +78,7 @@ public final class OculixFonts {
         Commons.startLog(3, "[OculixFonts] failed to register " + path + ": " + e.getMessage());
       }
     }
-    Commons.startLog(3, "[OculixFonts] registered " + registered + "/" + resources.length + " bundled font files");
+    Commons.startLog(1, "[OculixFonts] registered " + registered + "/" + resources.length + " bundled font files");
   }
 
   // ── Convenience accessors (rare — most components should let FlatLaf
