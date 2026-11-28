@@ -1356,7 +1356,16 @@ public class Commons {
         return;
       }
     } else {
-      // macOS / Windows: single-tier, hand off to Apertix's loader.
+      // macOS / Windows: single-tier. The native is kept in the cache from one
+      // start to the next, so only the first start pays for its extraction.
+      String cachedName = runningWindows() ? libName + ".dll" : "lib" + libName + ".dylib";
+      if (loadCachedNative(getNativeLibDir() + "/" + cachedName, cachedName)) {
+        libOpenCVloaded = true;
+        startLog(1, "[OculiX] OpenCV loaded from the native cache");
+        return;
+      }
+      // The cache could not be used: hand off to Apertix's loader, which
+      // extracts a fresh copy into the temp folder on every start.
       try {
         Class<?> opencvClass = Class.forName(libOpenCVclassref);
         String[] tryMethods = { "loadLocally", "loadShared" };
@@ -1364,7 +1373,7 @@ public class Commons {
           try {
             opencvClass.getMethod(m).invoke(null);
             libOpenCVloaded = true;
-            startLog(3, "[OculiX] OpenCV loaded via " + libOpenCVclassref + "." + m + "()");
+            startLog(1, "[OculiX] OpenCV loaded via " + libOpenCVclassref + "." + m + "()");
             return;
           } catch (NoSuchMethodException nsme) {
             startLog(3, "[OculiX] " + libOpenCVclassref + "." + m + "() not found, trying next");
@@ -1385,7 +1394,7 @@ public class Commons {
     try {
       System.loadLibrary(libName);
       libOpenCVloaded = true;
-      startLog(3, "[OculiX] OpenCV loaded via System.loadLibrary(" + libName + ")");
+      startLog(1, "[OculiX] OpenCV loaded via System.loadLibrary(" + libName + ")");
       return;
     } catch (Throwable e) {
       startLog(3, "[OculiX] System.loadLibrary(" + libName + ") failed: " + e.getMessage());
@@ -1451,7 +1460,7 @@ public class Commons {
 
     String firstTier = useLegacy ? archDir + "-legacy" : archDir;
     if (extractAndLoad(firstTier + "/" + fileName, fileName)) {
-      startLog(3, "[OculiX] OpenCV loaded from " + firstTier + "/");
+      startLog(1, "[OculiX] OpenCV loaded from " + firstTier + "/");
       return true;
     }
 
@@ -1738,11 +1747,18 @@ public class Commons {
   }
 
   /**
-   * Extract a classpath resource to the temp folder and System.load() it.
+   * Loads a native shipped as a classpath resource: from the native cache when
+   * it can be used, else from a fresh copy extracted to the temp folder.
    * Returns true on success. Caller is responsible for setting libOpenCVloaded
    * when the loaded resource is the OpenCV native.
    */
   private static boolean extractAndLoad(String resourcePath, String fileName) {
+    File cached = cachedNative(resourcePath, fileName);
+    if (cached != null) {
+      // Same bytes as the resource: a copy in the temp folder would load, or
+      // fail to load, the very same way.
+      return loadNativeFile(cached);
+    }
     try {
       java.io.InputStream is = Commons.class.getClassLoader().getResourceAsStream(resourcePath);
       if (is == null) {
@@ -1776,6 +1792,142 @@ public class Commons {
           + e.getClass().getSimpleName() + ": " + e.getMessage());
       return false;
     }
+  }
+
+  /**
+   * Loads a native from the native cache, extracting it first when the cache
+   * has no copy of it or a copy that differs from the resource.
+   *
+   * @param resourcePath classpath path of the native, e.g. {@code win32-x86-64/opencv_java4140.dll}
+   * @param fileName     name of the native in the cache
+   * @return true when the native is loaded
+   */
+  private static boolean loadCachedNative(String resourcePath, String fileName) {
+    File cached = cachedNative(resourcePath, fileName);
+    return cached != null && loadNativeFile(cached);
+  }
+
+  private static boolean loadNativeFile(File file) {
+    try {
+      System.load(file.getAbsolutePath());
+      startLog(1, "[OculiX] native loaded: " + file);
+      return true;
+    } catch (Throwable e) {
+      startLog(3, "[OculiX] loading " + file + " failed: "
+          + e.getClass().getSimpleName() + ": " + e.getMessage());
+      return false;
+    }
+  }
+
+  /**
+   * The folder the natives are kept in from one start to the next:
+   * {@code %LOCALAPPDATA%\apertix} on Windows, {@code ~/.cache/apertix}
+   * elsewhere. Same layout as the one Legerix uses for its own natives.
+   */
+  private static Path nativeCacheRoot() {
+    if (runningWindows()) {
+      String localAppData = System.getenv("LOCALAPPDATA");
+      if (localAppData != null && !localAppData.isEmpty()) {
+        return java.nio.file.Paths.get(localAppData, "apertix");
+      }
+    }
+    return java.nio.file.Paths.get(System.getProperty("user.home"), ".cache", "apertix");
+  }
+
+  /**
+   * The cached file of a native shipped as a classpath resource, in
+   * {@code <cache>/<Apertix version>/<tier>/}. Null when the resource is not
+   * on the classpath or the cache cannot be written: the caller then falls
+   * back to an extraction into the temp folder.
+   */
+  private static File cachedNative(String resourcePath, String fileName) {
+    URL resource = Commons.class.getClassLoader().getResource(resourcePath);
+    if (resource == null) {
+      // Some classloaders want a leading slash when going through Class, not ClassLoader.
+      resource = Commons.class.getResource("/" + resourcePath);
+    }
+    if (resource == null) {
+      return null;
+    }
+    int slash = resourcePath.lastIndexOf('/');
+    String tier = slash > 0 ? resourcePath.substring(0, slash) : "native";
+    String version = sxversionapertix == null || sxversionapertix.isEmpty() ? "unknown" : sxversionapertix;
+    try {
+      return cachedNative(resource, nativeCacheRoot().resolve(version).resolve(tier), fileName).toFile();
+    } catch (Throwable e) {
+      startLog(1, "[OculiX] native cache not usable for " + resourcePath + ": "
+          + e.getClass().getSimpleName() + ": " + e.getMessage());
+      return null;
+    }
+  }
+
+  /**
+   * Makes sure a folder holds an exact copy of a resource, and writes that
+   * copy only when it is missing or differs.
+   *
+   * <p>The copy is compared to the resource by size and CRC-32. For a resource
+   * inside a jar both come from the jar's directory, so the resource itself is
+   * not read. A new copy is written next to its target and moved into place
+   * atomically: another JVM starting at the same time never sees half a file.
+   *
+   * @param resource the resource to copy
+   * @param dir      folder of the copy, created when missing
+   * @param fileName name of the copy
+   * @return the copy
+   * @throws IOException when the resource cannot be read or the copy cannot be
+   *                     written, e.g. because another JVM has a different
+   *                     copy of the same name loaded
+   */
+  static Path cachedNative(URL resource, Path dir, String fileName) throws IOException {
+    long[] expected = resourceSizeAndCrc(resource);
+    Path target = dir.resolve(fileName);
+    if (Files.isRegularFile(target) && Files.size(target) == expected[0]) {
+      long[] found;
+      try (InputStream in = Files.newInputStream(target)) {
+        found = sizeAndCrc(in);
+      }
+      if (found[1] == expected[1]) {
+        return target;
+      }
+    }
+    Files.createDirectories(dir);
+    Path part = Files.createTempFile(dir, fileName, ".part");
+    try (InputStream in = resource.openStream()) {
+      Files.copy(in, part, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+      Files.move(part, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+          java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+    } catch (IOException e) {
+      Files.deleteIfExists(part);
+      throw e;
+    }
+    startLog(1, "[OculiX] native extracted to the cache: " + target);
+    return target;
+  }
+
+  /** Size and CRC-32 of a resource, read from the jar's directory when it is in a jar. */
+  private static long[] resourceSizeAndCrc(URL resource) throws IOException {
+    URLConnection connection = resource.openConnection();
+    if (connection instanceof JarURLConnection) {
+      JarEntry entry = ((JarURLConnection) connection).getJarEntry();
+      if (entry != null && entry.getSize() >= 0 && entry.getCrc() >= 0) {
+        return new long[]{entry.getSize(), entry.getCrc()};
+      }
+    }
+    try (InputStream in = resource.openStream()) {
+      return sizeAndCrc(in);
+    }
+  }
+
+  private static long[] sizeAndCrc(InputStream in) throws IOException {
+    java.util.zip.CRC32 crc = new java.util.zip.CRC32();
+    long size = 0;
+    byte[] buffer = new byte[65536];
+    int n;
+    while ((n = in.read(buffer)) > 0) {
+      crc.update(buffer, 0, n);
+      size += n;
+    }
+    return new long[]{size, crc.getValue()};
   }
 
   private static final String jarLibsPath = "/sikulixlibs/";
