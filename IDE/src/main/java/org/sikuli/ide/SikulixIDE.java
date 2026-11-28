@@ -218,8 +218,14 @@ public class SikulixIDE extends JFrame {
     ideWindowRect = getWindowRect();
 
     IDEDesktopSupport.init(sikulixIDE);
-    IDETaskbarSupport.setTaskbarIcon(getIconResource("/icons/gecko_cyclope_icon.png").getImage());
-    sikulixIDE.setIconImage(getIconResource("/icons/gecko_cyclope_icon.png").getImage());
+    // The window and taskbar icon: a 256 x 256 copy of gecko_cyclope_icon.png,
+    // read once by Sikulix.main before the splash starts; the splash keeps the
+    // 1024 x 1024 original.
+    java.awt.Image ideIcon = Sikulix.ideIcon != null
+        ? Sikulix.ideIcon
+        : getIconResource("/icons/gecko_cyclope_icon_256.png").getImage();
+    IDETaskbarSupport.setTaskbarIcon(ideIcon);
+    sikulixIDE.setIconImage(ideIcon);
     IDESupport.initIDESupport();
     if (Sikulix.ideWithConsole) {
       get().messages = new EditorConsolePane();
@@ -230,6 +236,10 @@ public class SikulixIDE extends JFrame {
     Commons.startLog(1, "IDESupport ready --- GUI start (%4.1f)", Commons.getSinceStart());
 
     sikulixIDE.startGUI();
+    // The window shows as soon as it is built. Jython starts loading only then,
+    // in its own thread (showAfterStart): a run started before it is ready
+    // waits on the JythonRunner class lock.
+    SwingUtilities.invokeLater(SikulixIDE::showAfterStart);
   }
 
   boolean ideIsQuitting = false;
@@ -489,7 +499,7 @@ public class SikulixIDE extends JFrame {
 
     initShortcutKeys();
     ideIsReady.set(true);
-    Commons.startLog(3, "IDE ready: on Java %d (%4.1f sec)", Commons.getJavaVersion(), Commons.getSinceStart());
+    Commons.startLog(1, "IDE ready: on Java %d (%4.1f sec)", Commons.getJavaVersion(), Commons.getSinceStart());
   }
 
   public static void showAfterStart() {
@@ -546,6 +556,10 @@ public class SikulixIDE extends JFrame {
         // No RunTime.terminate(): -e leaves the IDE running for the user.
         showAgain();
       }, "auto-run-e").start();
+    } else {
+      // Nothing to run yet: the default runner (Jython) loads now, behind the
+      // window that is already on screen. With -e the run above initializes it.
+      IDESupport.warmUpDefaultRunner();
     }
     Debug.quietOff();
   }
@@ -2898,12 +2912,11 @@ public class SikulixIDE extends JFrame {
     // hitting "-e doesn't auto-run" on Windows can paste the message panel
     // and we know whether -l grabbed -e by mistake (the historical
     // hasArgs-unlimited bug, fixed in CommandArgs.makeOption).
-    // Routed through Commons.startLog at level 3 (always-print, gates only
-    // sub-3 levels) so the line shows in the IDE message panel without the
-    // tester needing -v.
-    Commons.startLog(3, "CLI -l parsed values: %s",
+    // Routed through Commons.startLog at level 1: printed with -v only, so a
+    // normal start leaves the IDE message panel empty.
+    Commons.startLog(1, "CLI -l parsed values: %s",
         loadScripts == null ? "null" : java.util.Arrays.toString(parsedValues));
-    Commons.startLog(3, "CLI -e present: %s", Sikulix.shouldExecuteOnStart);
+    Commons.startLog(1, "CLI -e present: %s", Sikulix.shouldExecuteOnStart);
     if (loadScripts != null && loadScripts.length > 0) {
       Commons.startLog(3,"Preload given scripts (-l)");
       for (String loadScript : loadScripts) {

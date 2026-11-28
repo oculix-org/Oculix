@@ -40,6 +40,18 @@ public class Sikulix {
   static OculixSplash ideSplash = null;
   static int waitStart = 0;
 
+  /** The window and taskbar icon of the IDE, read at start-up; null when it could not be read. */
+  static java.awt.Image ideIcon = null;
+
+  private static java.awt.Image readIdeIcon() {
+    try {
+      return javax.imageio.ImageIO.read(Sikulix.class.getResource("/icons/gecko_cyclope_icon_256.png"));
+    } catch (IOException | RuntimeException e) {
+      Debug.log(3, "IDE: icon not read: %s", e.getMessage());
+      return null;
+    }
+  }
+
   /** Closes the start-up window, after the -w delay if one was given; harmless when already closed. */
   public static void stopSplash() {
     if (waitStart > 0) {
@@ -193,7 +205,7 @@ public class Sikulix {
       }
     }
 
-    Commons.startLog(3, "final runtime CLI args: [%s]", Arrays.stream(sikuliArgs).filter(Objects::nonNull).collect(Collectors.joining(" ")) );
+    Commons.startLog(1, "final runtime CLI args: [%s]", Arrays.stream(sikuliArgs).filter(Objects::nonNull).collect(Collectors.joining(" ")) );
 
     if (hasArg(APPDATA.shortname())) {
       String argValue = getArg(APPDATA.shortname());
@@ -287,6 +299,10 @@ public class Sikulix {
     Commons.startLog(1, "fonts + theme (%4.1f)", Commons.getSinceStart());
 
     stopWhenMacPermissionsMissing(true);
+
+    // Read before the splash starts: read while the splash was starting, the
+    // icon kept the main thread waiting for seconds.
+    ideIcon = readIdeIcon();
 
     ideSplash = new OculixSplash();
     Commons.observeStartLog(ideSplash::status);

@@ -101,15 +101,28 @@ public class IDESupport {
     }
 
     defaultRunner = IDE_RUNNERS.get(0);
-    // initialize runner to speed up first script run
-    (new Thread() {
-      @Override
-      public void run() {
-        defaultRunner.init(null);
-      }
-    }).start();
 
     Commons.startLog(1,"IDESupport exit: defaultrunner: %s (%s)", defaultRunner.getName(), defaultRunner.getExtensions()[0]);
+  }
+
+  /**
+   * Initializes the default runner in a background thread, then, for Jython,
+   * imports the sikuli package, so that the first run of a script pays for
+   * neither. To be called once the IDE window is on screen: started earlier,
+   * it competes with the building of the window.
+   */
+  public static void warmUpDefaultRunner() {
+    if (defaultRunner == null) {
+      return;
+    }
+    Thread warmUp = new Thread(() -> {
+      defaultRunner.init(null);
+      if (defaultRunner instanceof JythonRunner) {
+        ((JythonRunner) defaultRunner).preloadSikuli();
+      }
+    }, "oculix-runner-warmup");
+    warmUp.setDaemon(true);
+    warmUp.start();
   }
 
   public static IRunner getDefaultRunner() {

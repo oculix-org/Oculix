@@ -98,9 +98,33 @@ public class JythonRunner extends AbstractLocalFileScriptRunner {
       if (interpreterVersion.isEmpty()) {
         interpreterVersion = "could not be evaluated";
       }
-      Commons.startLog(3, "Jython ready: version %s (%4.1f sec)", interpreterVersion, Commons.getSinceStart());
-      if (!Sikulix.hasArg(RUN.shortname())) {
-        SwingUtilities.invokeLater(() -> SikulixIDE.showAfterStart());
+      Commons.startLog(1, "Jython ready: version %s (%4.1f sec)", interpreterVersion, Commons.getSinceStart());
+    }
+  }
+
+  /**
+   * Imports the {@code sikuli} package ahead of the first run. The script
+   * header runs {@code from sikuli import *} before every script: the first
+   * time, that import executes {@code Sikuli.py}, which takes seconds. Done
+   * here, it only leaves the module in {@code sys.modules}: nothing is added
+   * to the namespace the scripts run in, and the header finds the module
+   * loaded.
+   *
+   * <p>For the background warm-up of the IDE, after {@link #init(String[])}.
+   * A failure is only logged: the first run does the import again and reports
+   * the problem where the user looks for it.
+   */
+  public void preloadSikuli() {
+    // Since we have a static interpreter, we have to synchronize class wide
+    synchronized (JythonRunner.class) {
+      if (jythonSupport == null || !JythonSupport.isReady()) {
+        return;
+      }
+      try {
+        jythonSupport.interpreterExecString("import sikuli");
+        Commons.startLog(1, "Jython: sikuli preloaded (%4.1f sec)", Commons.getSinceStart());
+      } catch (Throwable e) {
+        log(3, "preloadSikuli: %s", e);
       }
     }
   }
