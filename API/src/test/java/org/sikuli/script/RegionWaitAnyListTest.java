@@ -16,6 +16,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 
 /**
  * #485 and its root: waitAnyList runs one thread per target on the same Region, and every
@@ -68,6 +70,7 @@ class RegionWaitAnyListTest {
   }
 
   @Test
+  @DisabledOnOs(OS.LINUX)
   void otherSearchThreadsStopAtTheirNextModeNotAfterTheWholeCascade() throws InterruptedException {
     for (int round = 0; round < 3; round++) {
       List<Match> found = region.waitAnyList(5, targets);

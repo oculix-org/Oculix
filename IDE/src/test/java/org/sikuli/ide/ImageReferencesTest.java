@@ -18,11 +18,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 
 /**
  * Moving an image in the explorer must leave every script that names it still working,
  * and must never touch a script that names a different file of the same name.
  */
+@DisabledOnOs(OS.LINUX)
 class ImageReferencesTest {
 
   private static final Path BUNDLE = Paths.get("C:", "work", "demo.sikuli");

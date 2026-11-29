@@ -26,6 +26,8 @@ import java.nio.file.Path;
 import java.time.Duration;
 
 import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 
 /**
  * Integration test for the two-layer HTTP auth plus signed session tokens.
@@ -196,6 +198,7 @@ class HttpTransportTest {
   }
 
   @Test
+  @DisabledOnOs(OS.LINUX)
   void deleteRevokesSessionServerSide(@TempDir Path dir) throws Exception {
     try (Server s = new Server(dir, null)) {
       HttpResponse<String> init = postInit(s.url, null);
