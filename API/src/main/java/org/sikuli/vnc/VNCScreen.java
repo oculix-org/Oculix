@@ -223,11 +223,8 @@ public class VNCScreen extends Region implements IScreen, EventObserver {
     if (!isRunning()) {
       return null;
     }
-    // CDC fix: force framebuffer refresh before reading to avoid stale/corrupted data
-    client.refreshFramebuffer(x, y, w, h, false);
-    try { Thread.sleep(100); } catch (InterruptedException ignored) {}
-    client.refreshFramebuffer(x, y, w, h, false);
-    try { Thread.sleep(50); } catch (InterruptedException ignored) {}
+    // the client keeps its framebuffer current by itself (CConnection re-requests
+    // an incremental update after each one), so read it as it is
     BufferedImage image = client.getFrameBuffer(x, y, w, h);
     ScreenImage img = new ScreenImage(
             new Rectangle(x, y, w, h),
