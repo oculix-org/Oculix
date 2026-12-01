@@ -13,7 +13,7 @@ fail the pipeline.
 Tests run headlessly, with OculiX kept warm between executions. Connect your VNC targets and run
 your visual checks without opening the IDE. Nothing is installed on the targets.
 
-https://github.com/user-attachments/assets/b6ed5c2d-1fe7-4bfb-a89f-f7a702ae92de
+https://github.com/user-attachments/assets/4514340e-07a0-4803-a274-48c76ce957e3
 
 *A TSO logon on a TK5 mainframe, recorded by the runner itself: the run's log on the left, the
 screen on the right, same clock.*
