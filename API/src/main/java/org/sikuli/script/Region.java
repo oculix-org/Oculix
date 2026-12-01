@@ -660,14 +660,24 @@ public class Region extends Element {
         // callers pass exactly (this.x, this.y, this.w, this.h). It masked
         // every derivation as a whole-window request.
         if (tracksSourceWindowBounds) {
-          // Whole-window path: refresh this Region's bounds to track the
-          // window's current position/size and return the full native image.
-          this.x = wb.x;
-          this.y = wb.y;
-          this.w = wb.width;
-          this.h = wb.height;
-          return new ScreenImage(new Rectangle(wb.x, wb.y, wb.width, wb.height),
-              nativeImg, ScreenImage.LOGICAL_DPI);
+          boolean wholeWindow = cx == this.x && cy == this.y && cw == this.w && ch == this.h;
+          if (wholeWindow) {
+            // Whole-window path: refresh this Region's bounds to track the
+            // window's current position/size and return the full native image.
+            this.x = wb.x;
+            this.y = wb.y;
+            this.w = wb.width;
+            this.h = wb.height;
+            return new ScreenImage(new Rectangle(wb.x, wb.y, wb.width, wb.height),
+                nativeImg, ScreenImage.LOGICAL_DPI);
+          }
+          // A slice of a whole-window Region, e.g. checkLastSeen() asking for the
+          // area around the previous match: crop it below like any ROI. A slice that
+          // is no longer inside the window is read from the screen, and the window
+          // stays attached to this Region.
+          if (!wb.contains(new Rectangle(cx, cy, cw, ch))) {
+            return getScreen().capture(cx, cy, cw, ch);
+          }
         }
         // ROI path: crop the requested slice from the full-window bitmap so
         // Match coordinates stay in the caller's coord space. Used by every
