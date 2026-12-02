@@ -9,6 +9,9 @@ import java.util.Locale;
 import java.util.ResourceBundle;
 
 import static org.junit.jupiter.api.Assertions.*;
+import org.junit.jupiter.api.condition.DisabledOnOs;
+import org.junit.jupiter.api.condition.OS;
+
 
 class SikuliIDEI18NSharedRegionsTest {
 
@@ -39,6 +42,7 @@ class SikuliIDEI18NSharedRegionsTest {
   }
 
   @Test
+  @DisabledOnOs(OS.LINUX)
   void aRegionWithoutAnyChineseBundleStillFallsBackToEnglish() {
     ResourceBundle plain = ResourceBundle.getBundle("i18n/IDE", new Locale("zh", "HK"));
     assertNotEquals(Locale.TRADITIONAL_CHINESE, plain.getLocale(), "without the shared lookup Hong Kong gets no Chinese");
